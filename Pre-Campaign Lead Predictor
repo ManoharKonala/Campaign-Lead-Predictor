@@ -1,0 +1,273 @@
+import streamlit as st
+import joblib
+import numpy as np
+import pandas as pd
+from datetime import datetime, date
+import time
+
+# Load trained model
+model = joblib.load(r"C:\Users\konal\Kiro\Analysis\prelaunch-leads-streamlit-app\models\pre_campaign_lead_predictor_goodsqrt.joblib")
+
+st.title("📊 Pre-Campaign Lead Predictor")
+st.markdown("Fill in your campaign details to predict expected leads. Use the inputs below to customize your prediction.")
+
+# Improved layout with columns
+col1, col2 = st.columns(2)
+
+with col1:
+    total_spent = st.number_input(
+        "Total Spent (in $)", 
+        min_value=0.0, 
+        step=10.0, 
+        value=0.0, 
+        help="Enter the total budget for the campaign in USD."
+    )
+    
+    platform = st.selectbox(
+        "Platform", 
+        ["Facebook", "GoogleAds", "LinkedIn"], 
+        help="Select the advertising platform for the campaign."
+    )
+
+with col2:
+    duration = st.number_input(
+        "Campaign Duration (days)", 
+        min_value=1, 
+        step=1, 
+        value=1, 
+        help="Enter the number of days the campaign will run."
+    )
+    
+    campaign_date = st.date_input(
+        "Campaign Start Date", 
+        value=date.today(), 
+        help="Select the start date for the campaign. Weekday will be auto-computed but can be overridden below."
+    )
+
+# Compute derived date features
+month_num = campaign_date.month
+day_num = campaign_date.day
+computed_weekday_num = campaign_date.weekday()
+
+# Allow overriding weekday_num
+weekday_num = st.number_input(
+    "Campaign Start Weekday Number", 
+    min_value=0, 
+    max_value=6, 
+    value=computed_weekday_num, 
+    help="0=Monday to 6=Sunday. Auto-computed from start date, but override if needed for testing scenarios."
+)
+
+# Display weekday name for clarity
+weekday_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+st.info(f"Selected Weekday: {weekday_names[weekday_num]} ({weekday_num})")
+
+# Platform encoding
+platform_Facebook = 1 if platform == "Facebook" else 0
+platform_GoogleAds = 1 if platform == "GoogleAds" else 0
+platform_LinkedIn = 1 if platform == "LinkedIn" else 0
+
+# Derived features
+total_spent_facebook = total_spent * platform_Facebook
+total_spent_googleads = total_spent * platform_GoogleAds
+total_spent_linkedin = total_spent * platform_LinkedIn
+duration_facebook = duration * platform_Facebook
+duration_googleads = duration * platform_GoogleAds
+duration_linkedin = duration * platform_LinkedIn
+spent_per_day = total_spent / (duration + 1) if duration > 0 else 0
+
+# Build feature vector
+features = pd.DataFrame([[
+    total_spent, 
+    month_num,                     
+    day_num,                       
+    weekday_num,                   
+    duration,
+    platform_Facebook, platform_GoogleAds, platform_LinkedIn,
+    total_spent_facebook, total_spent_googleads, total_spent_linkedin,
+    duration_facebook, duration_googleads, duration_linkedin,
+    spent_per_day
+]], columns=[
+    "total_spent",
+    "campaign_start_month_num",
+    "campaign_start_day_num",
+    "campaign_start_weekday_num",
+    "duration",
+    "platform_Facebook", "platform_GoogleAds", "platform_LinkedIn",
+    "total_spent_facebook", "total_spent_googleads", "total_spent_linkedin",
+    "duration_facebook", "duration_googleads", "duration_linkedin",
+    "spent_per_day"
+])
+
+# Professional Visual Effects Functions
+def show_prediction_with_animation(prediction_value):
+    """Show prediction with professional animated progress"""
+    # Create a progress bar animation
+    progress_bar = st.progress(0)
+    status_text = st.empty()
+    
+    # Animate the prediction reveal
+    for i in range(101):
+        progress_bar.progress(i)
+        current_value = int((prediction_value * i) / 100)
+        status_text.text(f'Calculating... {current_value} leads predicted')
+        time.sleep(0.02)  # Smooth animation
+    
+    # Clear the animation elements
+    progress_bar.empty()
+    status_text.empty()
+    
+    # Show final result with metrics
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        st.metric(
+            label="🎯 Predicted Leads",
+            value=f"{int(prediction_value)}",
+            delta=None
+        )
+    
+    with col2:
+        cost_per_lead = total_spent / prediction_value if prediction_value > 0 else 0
+        st.metric(
+            label="💰 Cost per Lead",
+            value=f"${cost_per_lead:.2f}",
+            delta=None
+        )
+    
+    with col3:
+        leads_per_day = prediction_value / duration if duration > 0 else 0
+        st.metric(
+            label="📈 Leads per Day",
+            value=f"{leads_per_day:.1f}",
+            delta=None
+        )
+
+def show_prediction_with_success_card(prediction_value):
+    """Show prediction in a professional success card"""
+    st.markdown("""
+        <div style="
+            background: linear-gradient(90deg, #4CAF50 0%, #45a049 100%);
+            padding: 20px;
+            border-radius: 10px;
+            color: white;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin: 20px 0;
+        ">
+            <h2 style="margin: 0; font-size: 2em;">🎯 Prediction Complete!</h2>
+            <h1 style="margin: 10px 0; font-size: 3em; font-weight: bold;">{}</h1>
+            <p style="margin: 0; font-size: 1.2em;">Expected Leads</p>
+        </div>
+    """.format(int(prediction_value)), unsafe_allow_html=True)
+    
+    # Additional insights
+    st.success("✅ Prediction generated successfully based on your campaign parameters!")
+
+def show_prediction_with_chart_reveal(prediction_value):
+    """Show prediction with an animated chart"""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    
+    # Create a gauge chart
+    fig = go.Figure(go.Indicator(
+        mode = "gauge+number+delta",
+        value = prediction_value,
+        domain = {'x': [0, 1], 'y': [0, 1]},
+        title = {'text': "Predicted Leads"},
+        delta = {'reference': prediction_value * 0.8},
+        gauge = {
+            'axis': {'range': [None, prediction_value * 1.5]},
+            'bar': {'color': "#1f77b4"},
+            'steps': [
+                {'range': [0, prediction_value * 0.5], 'color': "lightgray"},
+                {'range': [prediction_value * 0.5, prediction_value], 'color': "gray"}],
+            'threshold': {
+                'line': {'color': "red", 'width': 4},
+                'thickness': 0.75,
+                'value': prediction_value * 1.2
+            }
+        }
+    ))
+    
+    fig.update_layout(
+        height=400,
+        font={'color': "#2e4053", 'family': "Arial"}
+    )
+    
+    st.plotly_chart(fig, use_container_width=True)
+
+def show_prediction_with_metrics_grid(prediction_value):
+    """Show prediction with comprehensive metrics in a grid"""
+    # Main prediction display
+    st.markdown(f"""
+        <div style="text-align: center; padding: 30px; background-color: #f8f9fa; border-radius: 15px; margin: 20px 0;">
+            <h1 style="color: #2c3e50; margin-bottom: 10px;">🎯 Prediction Results</h1>
+            <h2 style="color: #3498db; font-size: 3em; margin: 0;">{int(prediction_value)}</h2>
+            <p style="color: #7f8c8d; font-size: 1.2em; margin-top: 5px;">Expected Leads</p>
+        </div>
+    """, unsafe_allow_html=True)
+    
+    # Metrics grid
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        cost_per_lead = total_spent / prediction_value if prediction_value > 0 else 0
+        st.metric(
+            label="💰 Cost per Lead",
+            value=f"${cost_per_lead:.2f}",
+            help="Total spend divided by predicted leads"
+        )
+        
+        budget_efficiency = prediction_value / (total_spent / 1000) if total_spent > 0 else 0
+        st.metric(
+            label="⚡ Efficiency Score",
+            value=f"{budget_efficiency:.1f}",
+            help="Leads per $1000 spent"
+        )
+    
+    with col2:
+        leads_per_day = prediction_value / duration if duration > 0 else 0
+        st.metric(
+            label="📈 Daily Lead Rate",
+            value=f"{leads_per_day:.1f}",
+            help="Expected leads per day"
+        )
+        
+        
+
+# Prediction button with enhanced effects
+if st.button("🚀 Predict Leads", type="primary", use_container_width=True):
+    try:
+        prediction = model.predict(features)[0]
+        
+        # Choose one of these professional effects:
+        
+        # Option 1: Animated progress with metrics
+        #show_prediction_with_animation(prediction)
+        
+        # Option 2: Professional success card
+        # show_prediction_with_success_card(prediction)
+        
+        # Option 3: Interactive gauge chart (requires plotly: pip install plotly)
+        #show_prediction_with_chart_reveal(prediction)
+        
+        # Option 4: Comprehensive metrics grid (recommended)
+        show_prediction_with_metrics_grid(prediction)
+        
+        # Add professional completion message
+        st.info("💡 **Tip:** These predictions are based on historical data. Consider A/B testing different approaches for optimal results.")
+        
+    except Exception as e:
+        st.error(f"❌ Prediction failed: {str(e)}")
+        st.info("Please check your input values and try again.")
+
+# Add footer with additional context
+st.markdown("---")
+st.markdown("""
+<div style="text-align: center; color: #7f8c8d; font-size: 0.9em;">
+    <p>🔮 Predictions are estimates based on historical campaign data<br>
+    📊 Actual results may vary based on market conditions and campaign execution</p>
+</div>
+""", unsafe_allow_html=True)
+
